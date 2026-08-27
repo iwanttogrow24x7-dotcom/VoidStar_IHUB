@@ -1,0 +1,526 @@
+/*
+  Room Rotation Tracker — visual system.
+
+  Read from a metre away, on a laptop, by someone standing up in a busy room.
+  Cool ink ground so the three spec-mandated signal colours (§5) read hot
+  against it: a running room should catch your eye across a table, an idle one
+  should recede. Timings are set in tabular monospace — the vernacular of a
+  departures board, which is what this genuinely is.
+
+  No webfonts: the venue may have no internet, so personality comes from
+  weight, tracking, case and tabular numerals rather than exotic families.
+*/
+
+:root {
+  --ground: #0e1420;
+  --panel: #161e2e;
+  --panel-hi: #1d2739;
+  --rule: #263248;
+  --ink: #e8edf5;
+  --muted: #8494ac;
+  --faint: #5b6b85;
+
+  /* §5 — the only three status colours in the product. */
+  --running: #ff8a3d;
+  --waiting: #ffd23f;
+  --done: #3fcf8e;
+  --danger: #ff5f6d;
+
+  /* VoidStar brand, taken from the platform's own mark and site. Purple is
+     deliberately far from the three signal colours above, so branding can sit
+     in the chrome without ever competing with a room's status. */
+  --brand: #863bff;
+  --brand-deep: #7e14ff;
+  --brand-soft: #ede6ff;
+  --brand-cyan: #47bfff;
+
+  --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+
+  --radius: 6px;
+  --gap: 10px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+button { font: inherit; color: inherit; cursor: pointer; }
+input { font: inherit; }
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* ---------- brand ---------- */
+
+.brand { display: inline-flex; align-items: baseline; gap: 9px; }
+
+.brand-mark {
+  color: var(--brand);
+  display: inline-flex;
+  align-self: center;
+  filter: drop-shadow(0 0 7px rgba(134, 59, 255, 0.45));
+}
+
+.brand-name {
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.brand-name-star { color: var(--brand); }
+
+/* The product name is subordinate to the company name, separated by a hairline
+   rather than a bullet so the lockup stays quiet. */
+.brand-product {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  padding-left: 10px;
+  border-left: 1px solid var(--rule);
+  white-space: nowrap;
+}
+
+.brand-lockup { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; }
+
+.brand-footer {
+  margin-top: 40px;
+  padding-top: 18px;
+  border-top: 1px solid var(--rule);
+  font-size: 11px;
+  color: var(--faint);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brand-footer .brand-mark { filter: none; opacity: 0.7; }
+
+/* Small caps-ish utility label used for every zone heading and eyebrow. */
+.label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* ---------- app shell ---------- */
+
+.app { min-height: 100vh; display: flex; flex-direction: column; }
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--panel);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* Divider between the VoidStar lockup and the event this board is running. */
+.topbar .divider { width: 1px; align-self: stretch; background: var(--rule); margin: -4px 0; }
+
+.topbar .spacer { flex: 1; }
+
+/* Event progress: the one number that says how far through the event you are. */
+.progress { display: flex; align-items: center; gap: 10px; }
+.progress .meter {
+  width: 160px; height: 6px; border-radius: 3px;
+  background: var(--rule); overflow: hidden;
+}
+.progress .meter i {
+  display: block; height: 100%;
+  background: var(--done);
+  transition: width 400ms ease;
+}
+.progress .count { font-size: 12px; color: var(--muted); }
+
+.live {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11px; color: var(--muted);
+}
+.live .dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--done);
+  animation: pulse 2s ease-in-out infinite;
+}
+.live.stale .dot { background: var(--danger); animation: none; }
+
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+.btn {
+  border: 1px solid var(--rule);
+  background: var(--panel-hi);
+  border-radius: var(--radius);
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+.btn:hover { border-color: var(--faint); }
+.btn.ghost { background: transparent; }
+.btn.danger { color: var(--danger); }
+.btn.primary {
+  background: var(--brand);
+  color: #fff;
+  border-color: var(--brand);
+}
+.btn.primary:hover { background: var(--brand-deep); border-color: var(--brand-deep); }
+.btn.sm { padding: 4px 9px; font-size: 12px; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ---------- board ---------- */
+
+.board { padding: 14px 20px 40px; display: flex; flex-direction: column; gap: var(--gap); }
+
+.room {
+  display: grid;
+  grid-template-columns: 164px 208px 208px minmax(200px, 1fr) minmax(260px, 1.5fr);
+  gap: 0;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  overflow: hidden;
+  position: relative;
+}
+
+/* The signature: a live room lights its left edge and stays lit while the
+   timer runs. Idle rooms stay flat, so "how many rooms are running" is
+   answerable from across the room without reading a word. */
+.room::before {
+  content: "";
+  position: absolute; left: 0; top: 0; bottom: 0;
+  width: 3px;
+  background: transparent;
+  transition: background 200ms ease;
+}
+.room.is-running::before { background: var(--running); }
+.room.is-running { background: linear-gradient(90deg, rgba(255, 138, 61, 0.06), transparent 320px); }
+
+.room > * { padding: 10px 12px; border-right: 1px solid var(--rule); min-width: 0; }
+.room > *:last-child { border-right: none; }
+
+.room .rail { display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.room .rail .name {
+  font-size: 15px; font-weight: 700; letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.room .rail .meta { font-size: 11px; color: var(--faint); }
+
+.zone { display: flex; flex-direction: column; gap: 7px; }
+.zone > .label { margin-bottom: 1px; }
+
+/* ---------- person blocks ---------- */
+
+.block {
+  border-radius: var(--radius);
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.block .who {
+  font-weight: 650;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.block .when { font-size: 11px; color: var(--faint); }
+.block .row { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+
+.block.running {
+  background: rgba(255, 138, 61, 0.13);
+  border-color: rgba(255, 138, 61, 0.5);
+}
+.block.running .who { color: var(--running); }
+.block.running .timer {
+  font-family: var(--mono); font-variant-numeric: tabular-nums;
+  font-size: 19px; font-weight: 600; letter-spacing: -0.02em;
+  color: var(--running);
+}
+
+.block.waiting {
+  background: rgba(255, 210, 63, 0.12);
+  border-color: rgba(255, 210, 63, 0.45);
+}
+.block.waiting .who { color: var(--waiting); }
+
+.block.finished {
+  background: rgba(63, 207, 142, 0.1);
+  border-color: rgba(63, 207, 142, 0.32);
+  min-width: 132px;
+  flex: 0 0 auto;
+}
+.block.finished .who { color: var(--done); font-size: 12px; }
+
+/* History should recede: Undo is available on every completed visit, but it
+   only appears when you reach for it, so a long strip stays readable. */
+.block.finished .btn { display: none; margin-top: 2px; }
+.block.finished:hover .btn,
+.block.finished:focus-within .btn { display: block; }
+
+/* The suggestion: the board's recommendation, rendered as an unfilled outline
+   so it never reads as an assignment that already happened. */
+.suggestion {
+  border: 1px dashed rgba(255, 210, 63, 0.55);
+  border-radius: var(--radius);
+  padding: 7px 9px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.suggestion .who { font-size: 13px; font-weight: 650; color: rgba(255, 210, 63, 0.85); }
+.suggestion .btn { border-color: rgba(255, 210, 63, 0.5); background: transparent; }
+
+/* §4 tail-end case: nobody is eligible for this room right now. Expected. */
+.empty-slot {
+  border: 1px dashed var(--rule);
+  border-radius: var(--radius);
+  padding: 12px 9px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--faint);
+  line-height: 1.45;
+}
+
+/* ---------- pending + done ---------- */
+
+.pending { display: flex; flex-wrap: wrap; gap: 5px; align-content: flex-start; }
+
+.chip {
+  border: 1px solid var(--rule);
+  background: var(--panel-hi);
+  border-radius: 20px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: border-color 120ms ease, transform 120ms ease, opacity 120ms ease;
+  user-select: none;
+}
+.chip:hover { border-color: var(--faint); }
+.chip.dragging { opacity: 0.35; }
+
+/* Only pending chips are draggable — the setup screen's roster chips are just
+   a read-back of what you have added, and must not invite a drag. */
+.pending .chip { cursor: grab; }
+.pending .chip:active { cursor: grabbing; }
+
+/* Whole-zone drop target feedback during a drag. */
+.zone.droppable { outline: 1px dashed rgba(255, 210, 63, 0.5); outline-offset: -3px; border-radius: 3px; }
+.zone.dropping { background: rgba(255, 210, 63, 0.09); }
+.zone.blocked { opacity: 0.3; }
+
+.done-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+.done-strip::-webkit-scrollbar { height: 6px; }
+.done-strip::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 3px; }
+
+.done-strip .none { font-size: 11px; color: var(--faint); padding: 6px 0; }
+
+/* Inline rejection reason on the room that refused the drop (§8). */
+.reject {
+  position: absolute;
+  right: 10px; bottom: 6px;
+  background: var(--danger);
+  color: #1a0509;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 4px;
+  z-index: 5;
+}
+
+/* ---------- setup + event list ---------- */
+
+.page { max-width: 860px; margin: 0 auto; padding: 32px 20px 60px; }
+.page h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 6px; }
+.page .sub { color: var(--muted); margin: 0 0 26px; line-height: 1.5; }
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 18px;
+  margin-bottom: 14px;
+}
+.card h3 { margin: 0 0 3px; font-size: 14px; font-weight: 700; }
+.card .hint { color: var(--muted); font-size: 12px; margin: 0 0 14px; line-height: 1.5; }
+
+.field { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.field input[type="text"] {
+  flex: 1; min-width: 200px;
+  background: var(--ground);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 8px 11px;
+  color: var(--ink);
+}
+.field input::placeholder { color: var(--faint); }
+
+.roster { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; }
+.roster:empty { display: none; }
+
+.event-row {
+  display: flex; align-items: center; gap: 14px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.event-row .name { font-weight: 650; font-size: 15px; }
+.event-row .meta { font-size: 12px; color: var(--muted); }
+.event-row .spacer { flex: 1; }
+
+.banner {
+  background: rgba(255, 95, 109, 0.12);
+  border: 1px solid rgba(255, 95, 109, 0.4);
+  color: var(--danger);
+  border-radius: var(--radius);
+  padding: 9px 12px;
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+
+.empty-state { text-align: center; padding: 50px 20px; color: var(--muted); line-height: 1.6; }
+
+/* ---------- charts ---------- */
+
+/*
+  Three states, reusing the board's own status colours so the charts and the
+  board read as one system. The "not yet" track is #5f7396 rather than a darker
+  grey because it has to clear 3:1 against the panel surface — below that the
+  unfilled partitions stop being countable, which defeats the whole point of
+  segmenting the ring. Verified with the palette validator: adjacent-pair CVD
+  separation 9.3 (deutan), normal-vision 26.1, all three ≥ 3:1 on this surface.
+*/
+:root {
+  --seg-done: var(--done);
+  --seg-active: var(--running);
+  --seg-pending: #5f7396;
+}
+
+.charts { padding: 22px 20px 60px; max-width: 1500px; margin: 0 auto; width: 100%; }
+
+.chart-section { margin-bottom: 40px; }
+.section-title {
+  font-size: 13px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--ink); margin: 0 0 4px;
+}
+.section-note { margin: 0 0 18px; font-size: 12px; color: var(--muted); }
+
+.legend { display: flex; gap: 16px; list-style: none; margin: 0; padding: 0; }
+.legend li { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+.legend .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+.seg-done-bg { background: var(--seg-done); }
+.seg-active-bg { background: var(--seg-active); }
+.seg-pending-bg { background: var(--seg-pending); }
+
+.donut { display: block; overflow: visible; }
+.donut .seg { transition: opacity 120ms ease; }
+.donut .seg:hover { opacity: 0.72; }
+.seg-done { fill: var(--seg-done); }
+.seg-active { fill: var(--seg-active); }
+.seg-pending { fill: var(--seg-pending); }
+.seg-pending-stroke { stroke: var(--seg-pending); }
+
+.donut-center {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1px; pointer-events: none;
+}
+.donut-pct { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+.donut-pct.lg { font-size: 34px; }
+.donut-frac { font-size: 11px; color: var(--muted); }
+.donut-cap { font-size: 10px; color: var(--faint); letter-spacing: 0.06em; text-transform: uppercase; }
+
+.overall {
+  display: flex; align-items: center; gap: 40px; flex-wrap: wrap;
+  background: var(--panel); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: 26px 30px;
+}
+
+.tally { display: flex; gap: 34px; flex-wrap: wrap; margin: 0; }
+.tally div { display: flex; flex-direction: column; gap: 3px; }
+.tally dt {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--faint);
+}
+.tally dd { margin: 0; font-size: 24px; font-weight: 650; letter-spacing: -0.02em; }
+
+.donut-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 12px;
+}
+
+.donut-card {
+  background: var(--panel); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: 16px 12px 14px;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+}
+.donut-label { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.donut-title { font-size: 13px; font-weight: 650; overflow-wrap: anywhere; }
+.donut-sub { font-size: 11px; color: var(--muted); }
+
+/* ---------- board search ---------- */
+
+.search {
+  display: flex; align-items: center; gap: 7px;
+  background: var(--ground);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 0 9px;
+}
+.search input {
+  background: none; border: none; outline: none; color: var(--ink);
+  padding: 7px 0; width: 180px; font-size: 13px;
+}
+.search input::placeholder { color: var(--faint); }
+.search.on { border-color: var(--brand); }
+.search .clear {
+  border: none; background: none; color: var(--muted);
+  padding: 0 2px; font-size: 15px; line-height: 1;
+}
+
+/* Marks a name that matched the search, inside the columns search applies to. */
+.chip.match, .block.finished.match { box-shadow: 0 0 0 1px var(--brand), 0 0 10px rgba(134, 59, 255, 0.3); }
+
+.no-match { font-size: 11px; color: var(--faint); padding: 6px 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { animation: none !important; transition: none !important; }
+}
+
+/* The board is built for a laptop, but stays usable if someone opens it on a
+   phone to glance at progress — rooms stack instead of shearing off-screen. */
+@media (max-width: 1100px) {
+  .room { grid-template-columns: 1fr 1fr; }
+  .room > * { border-right: none; border-bottom: 1px solid var(--rule); }
+  .room .rail { grid-column: 1 / -1; }
+  .room > *:last-child { grid-column: 1 / -1; border-bottom: none; }
+}
